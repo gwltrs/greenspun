@@ -42,12 +42,12 @@ tops name = do
                 Nothing -> error "Failed to find tops to parse"
                 Just (tops'' :: [Top () ()]) -> pure $ mapListWithIndex setTopID tops''
 
--- typedTops :: String -> IO [Top PossibleTypes Int]
--- typedTops name = do
---     (tops' :: [Top ()]) <- tops name
---     case globalEnv tops' of
---         Left err -> error ("Failed to create global env: " ++ show err)
---         Right env -> 
---             case mapM (typeCheckTop env) tops' of
---                 Left err' -> error ("Failed to type-check tops: " ++ show err')
---                 Right tops'' -> pure tops''
+typedTops :: String -> IO [Top PossibleTypes Int]
+typedTops name = do
+    (tops' :: [Top () Int]) <- tops name
+    case globalEnv tops' of
+        Left err -> error ("Failed to create global env: " ++ show err)
+        Right env -> 
+            case mapM (typeCheckTop env) tops' of
+                Left err' -> error ("Failed to type-check tops: " ++ show err')
+                Right tops'' -> pure tops''

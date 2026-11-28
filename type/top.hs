@@ -5,8 +5,6 @@ module Type.Top where
 import Type.Sexp
 import Utils
 
--- newtype Typed a = Typed (PossibleTypes, a) deriving Show
-
 data PossibleTypes 
     = AllTypes
     | NonVoidTypes
@@ -99,7 +97,7 @@ thisAtom :: String -> PossibleTypes
 thisAtom a = thisType $ Atom a
 
 voidType :: PossibleTypes
-voidType = thisAtom "Void"
+voidType = thisAtom "void"
 
 getFunDefType :: FunDef a -> Sexp
 getFunDefType (FunDef _ params returnType _) = List ([Atom "->"] ++ (snd <$> params) ++ [returnType]) 

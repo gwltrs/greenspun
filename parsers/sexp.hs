@@ -57,13 +57,22 @@ parseLit (Atom "true") = pure $ BoolLit () True
 parseLit (Atom "false") = pure $ BoolLit () False
 parseLit (Atom ('"' : rest)) = pure $ StringLit () $ init rest
 parseLit (Atom numText) =
-    if (isNum ||| (== '-')) $ head numText
-    then
-        if all isNum (drop 1 numText)
-        then pure $ IntLit () (read numText :: Int)
-        else failCompile InvalidIntegerLiteralError
-    else empty
+    case isNumLit numText of
+        Just True -> pure $ IntLit () (read numText :: Int)
+        Just False -> empty
+        Nothing -> failCompile InvalidIntegerLiteralError
 parseLit (List _) = CompileResult $ Right Nothing
+
+isNumLit :: String -> Maybe Bool
+isNumLit "-" = Just False
+isNumLit ('-' : (h : t)) = isNumLit' h t
+isNumLit (h : t) = isNumLit' h t
+
+isNumLit' :: Char -> String -> Maybe Bool
+isNumLit' h t = 
+    if isNum h
+    then (if all isNum t then Just True else Nothing)
+    else Just False
 
 parseCall :: Sexp -> CompileResult [Expr ()]
 parseCall (Atom _) = empty
@@ -85,7 +94,7 @@ parseInclude (List (Atom "include" : includes)) =
     let
         mapInclude :: Sexp -> Maybe String
         mapInclude (List _) = Nothing
-        mapInclude (Atom s) = (Just s) & mfilter (\s -> length s >= 3)
+        mapInclude (Atom s) = Just s & mfilter (\s -> length s >= 3)
     in
         if null includes then failCompile IncludesEmptyError else
         case traverse mapInclude includes of
@@ -106,7 +115,7 @@ parseFun (List ((Atom "fun") : (Atom name) : (List args) : rest))
             hasArrow :: Bool
             hasArrow = (rest !? 0) == Just (Atom "->")
             returnType :: Sexp
-            returnType = if hasArrow then rest !! 1 else Atom "Void"
+            returnType = if hasArrow then rest !! 1 else Atom "void"
             statementSexps :: [Sexp]
             statementSexps = if hasArrow then drop 2 rest else rest
             statements :: CompileResult [Body ()]

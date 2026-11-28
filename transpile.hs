@@ -12,11 +12,11 @@ transpileAll :: [Top a i] -> String
 transpileAll tops = undefined -- unlines $ transpileTop <$> tops
 
 transpileType :: Sexp -> String
-transpileType (Atom "Void") = "void"
-transpileType (Atom "Bool") = "bool"
-transpileType (Atom "Char") = "char"
-transpileType (Atom "I32") = "int"
-transpileType (Atom "F32") = "float"
+transpileType (Atom "void") = "void"
+transpileType (Atom "bool") = "bool"
+transpileType (Atom "char") = "char"
+transpileType (Atom "i32") = "int"
+transpileType (Atom "f32") = "float"
 transpileType (Atom t) = t
 transpileType (List [Atom "*", inner]) = transpileType inner ++ "*"
 -- transpileType (List [Atom "->", inner]) = 

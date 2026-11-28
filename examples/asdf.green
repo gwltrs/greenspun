@@ -1,5 +1,5 @@
-(var xs [I32])
-(fun + (x Int y Int) -> Int
+(var xs [i32])
+(fun + (x i32 y i32) -> i32
      
 )
 

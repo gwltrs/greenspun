@@ -16,7 +16,7 @@ bool is_valid_identifier(char *text) {
 bool is_bool_literal(AST ast, TypedAST *typed_ast, CompileError *err) {
     if (ast.tag == AST_LIST) return false;
     if (!strcmp(ast.union_.atom, "true") && !strcmp(ast.union_.atom, "true")) return false;
-    *typed_ast = (TypedAST){ .type = atom("Bool"), .ast = ast };
+    *typed_ast = (TypedAST){ .type = atom("bool"), .ast = ast };
     return true;
 }
 
@@ -30,7 +30,7 @@ bool is_int64_literal(AST ast, TypedAST *typed_ast, CompileError *err) {
             *err = INVALID_INT_LITERAL; 
             return false;
         }
-    *typed_ast = (TypedAST){ .type = atom("I64"), .ast = ast };
+    *typed_ast = (TypedAST){ .type = atom("i64"), .ast = ast };
     return true;
 }
 

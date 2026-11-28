@@ -3,6 +3,7 @@
 module Type.Sexp where
 
 import Utils
+import Data.Maybe (fromJust)
 
 data Sexp = List [Sexp] | Atom String deriving (Eq, Ord)
 
@@ -26,12 +27,15 @@ isFun (List (Atom "->" : _)) = True
 isFun _ = False
 
 arity :: Sexp -> Maybe Int
-arity (List (Atom "->" : args)) = Just $ length args
+arity (List (Atom "->" : args)) = Just (length args - 1)
 arity _ = Nothing
 
 returnType :: Sexp -> Maybe Sexp
 returnType (List (Atom "->" : args)) = if null args then Nothing else Just $ last args
 returnType _ = Nothing
+
+returnType' :: Sexp -> Sexp
+returnType' = fromJust . returnType
 
 funTypeAtIndex :: Int -> Sexp -> Sexp
 funTypeAtIndex i (List (Atom "->" : args)) = args !! i

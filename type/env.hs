@@ -2,27 +2,33 @@ module Type.Env where
 
 import Type.Sexp
 import qualified Data.Map as M
-import Data.Maybe (fromJust)
+import Data.Maybe (fromJust, fromMaybe)
+import Type.Top
+import Data.Bifunctor (first)
+import Control.Monad (liftM2)
+import Data.Containers.ListUtils (nubOrd)
 
-data EnvEntry = VarEntry Sexp | FunsEntry [Sexp] deriving Show
+type TopID = Maybe Int
+
+data EnvEntry = VarEntry TopID Sexp | FunsEntry [(TopID, Sexp)] deriving Show
 
 newtype Env = Env (M.Map String EnvEntry)
 
--- data GlobalEnvEntry = GlobalVarEntry (Int, Sexp) | GlobalFunsEntry [(Int, Sexp)] deriving Show
-
--- newtype GlobalEnv = GlobalEnv (M.Map String EnvEntry)
-
 addToEnv :: String -> EnvEntry -> Env -> Either (String, EnvEntry, EnvEntry) Env
-addToEnv name entry (Env map) = 
+addToEnv name entry env@(Env map) = 
     case M.lookup name map of
         Nothing -> Right $ Env $ M.insert name entry map
         Just found' -> 
             case (entry, found') of
-                (FunsEntry l, FunsEntry r) ->
+                (VarEntry lID lType, VarEntry rID rType) -> 
+                    if fromMaybe False $ liftM2 (==) lID rID
+                    then Right env
+                    else Left (name, entry, found')
+                (VarEntry lID lType, FunsEntry ((rID, rType) : _)) -> Left (name, entryFromType lID lType, entryFromType rID rType)
+                (FunsEntry ((lID, lType) : _), VarEntry rID rType) -> Left (name, entryFromType lID lType, entryFromType rID rType)
+                (FunsEntry lEntries, FunsEntry rEntries) ->
                     -- TODO: add check for obvious function conflicts
-                    Right $ Env $ M.insert name (FunsEntry (l ++ r)) map
-                _ -> 
-                    Left (name, entry, found')
+                    Right $ Env $ M.insert name (FunsEntry (nubOrd (lEntries ++ rEntries))) map
 
 addManyToEnv :: [(String, EnvEntry)] -> Env -> Either (String, EnvEntry, EnvEntry) Env
 addManyToEnv entries env = foldr folder (Right env) entries
@@ -31,21 +37,39 @@ addManyToEnv entries env = foldr folder (Right env) entries
         folder _ (Left err) = Left err
         folder (name, entry) (Right env) = addToEnv name entry env
 
-envFromMany :: [(String, EnvEntry)] -> Either (String, EnvEntry, EnvEntry) Env
-envFromMany entries = addManyToEnv entries emptyEnv
+topToEntries :: Top () Int -> [(String, EnvEntry)]
+topToEntries (FunTop fd@(FunDef funName _ _ _) funID) = [(funName, FunsEntry [(Just funID, getFunDefType fd)])]
+topToEntries (VarTop (VarDef varNames varType _) varID) = 
+    let 
+        mapVarName :: String -> (String, EnvEntry)
+        mapVarName vn = 
+            if isFun varType
+            then (vn, FunsEntry [(Just varID, varType)])
+            else (vn, VarEntry (Just varID) varType)
+    in
+        map mapVarName varNames
+topToEntries (IncludeTop _ _) = []
 
-envEntryFromSexp :: Sexp -> EnvEntry
-envEntryFromSexp f@(List (Atom "Fun" : _)) = FunsEntry [f]
-envEntryFromSexp s = VarEntry s
+entryFromType :: TopID -> Sexp -> EnvEntry
+entryFromType topID f@(List (Atom "->" : _)) = FunsEntry [(topID, f)]
+entryFromType topID s = VarEntry topID s
+
+envFromTops :: [Top () Int] -> Either (String, EnvEntry, EnvEntry) Env
+envFromTops tops = 
+    let
+        entries :: [(String, EnvEntry)]
+        entries = topToEntries =<< tops 
+        -- mapFirst :: (String, EnvEntry, EnvEntry) -> (String, Sexp, Sexp)
+        -- mapFirst (s, e1, e2) = (s, firstEntryType e1, firstEntryType e2)
+    in
+        addManyToEnv entries emptyEnv
 
 emptyEnv :: Env
 emptyEnv = Env M.empty
 
-oneEntry :: EnvEntry -> Maybe Sexp
-oneEntry (VarEntry var) = Just var
-oneEntry (FunsEntry [fun]) = Just fun
-oneEntry (FunsEntry _) = Nothing
+allEntryTypes :: EnvEntry -> [Sexp]
+allEntryTypes (VarEntry _ var) = [var]
+allEntryTypes (FunsEntry funs) = snd <$> funs
 
-allEntries :: EnvEntry -> [Sexp]
-allEntries (VarEntry var) = [var]
-allEntries (FunsEntry funs) = funs
+firstEntryType :: EnvEntry -> Sexp
+firstEntryType = head . allEntryTypes
