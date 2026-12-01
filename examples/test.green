@@ -3,5 +3,5 @@
 ;(var entry Entry 0)
 ;(var e Entry (fromTops tops))
 
-(fun + (x i32 y i32) -> i32 (return 0))
-(var z i32 (+ 1 2))
+(fun + (x i32 y bool) -> i32 (return 0))
+(var x i32 (+ 1 2))

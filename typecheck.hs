@@ -14,7 +14,7 @@ import Type.Top
 import Data.Functor ((<&>))
 import Data.Function ((&))
 import Control.Monad (when)
-import Type.Top (applyFunctionTypeToCall, voidType)
+import Type.Top (applyFunctionTypeToCall, voidType, mapLitType)
 import ListT
 import MaybeT
 import Type.Env (addManyToEnv)
@@ -23,22 +23,20 @@ import Utils (traceLabel)
 
 data TypeCheckError 
     = ExpectedXsButGotYsError PossibleTypes PossibleTypes
-    -- | CouldNotDetermineTypeOfXError Sexp
     | NoValueWithNameError String
     | CallMadeWithNonFunctionTypeError Sexp
     | NoFunctionWithThatArityError String
     | NoFunctionWithThatArityAndReturnTypeError String
-    -- | NoFunctionWithThatArityOrReturnTypeError String splitThisErrorIn2
     | NoFunctionWithThoseArgTypesError String
     | AmbiguousFunctionOverloadError String 
     | DuplicateVariableNameError String
     | VarNameAndFunNameConflictError String
         deriving Show
 
-typeCheckLit :: Lit () -> Lit PossibleTypes
-typeCheckLit (BoolLit () b) = BoolLit (TheseTypes [Atom "bool"]) b
-typeCheckLit (IntLit () i) = IntLit (TheseTypes [Atom "i32"]) i
-typeCheckLit (StringLit () s) = StringLit (TheseTypes [List [Atom "*", Atom "char"]]) s
+typeCheckLit :: Lit () -> Lit Sexp
+typeCheckLit (BoolLit () b) = BoolLit (Atom "bool") b
+typeCheckLit (IntLit () i) = IntLit (Atom "i32") i
+typeCheckLit (StringLit () s) = StringLit (List [Atom "*", Atom "char"]) s
 
 typeCheckVarExpr :: Env -> PossibleTypes -> String -> Either TypeCheckError (PossibleTypes, String)
 typeCheckVarExpr (Env map) expectedTypes varName = 
@@ -46,20 +44,18 @@ typeCheckVarExpr (Env map) expectedTypes varName =
         Nothing -> Left $ NoValueWithNameError varName
         Just allEntries' -> (, varName) <$> intersectPossibleTypes expectedTypes (TheseTypes allEntries')
 
-typeCheckCall :: Env -> PossibleTypes -> [Expr ()] -> Either TypeCheckError [Expr PossibleTypes]
-typeCheckCall (Env map) _ ((LitExpr l) : args) = Left $ CallMadeWithNonFunctionTypeError $ getOneReturnType $ typeCheckLit l
-typeCheckCall (Env map) _ (callExpr@(CallExpr funName) : args) = error "typeCheckCall: haven't implemented call typechecking when the function is produced by a function call"
-typeCheckCall env@(Env map) expectedReturnType ve@((VarExpr () funName) : args) = 
+typeCheckCall :: Env -> PossibleTypes -> [Expr ()] -> Either TypeCheckError (PossibleTypes, [Expr PossibleTypes])
+typeCheckCall (Env map) _ ((LitExpr l) : args) = Left $ CallMadeWithNonFunctionTypeError $ getLitType $ typeCheckLit l
+typeCheckCall (Env map) _ (callExpr@(CallExpr undefined funName) : args) = error "typeCheckCall: haven't implemented call typechecking when the function is produced by a function call"
+typeCheckCall env@(Env map) expectedReturnType varExpr@((VarExpr () funName) : args) = 
     case lookup funName map of
         Nothing -> Left $ NoValueWithNameError funName
         Just (VarEntry _ sexp) -> Left $ CallMadeWithNonFunctionTypeError sexp
         Just (FunsEntry sexps) -> 
             let
                 funsWithMatchingArity :: [Sexp]
-                -- funsWithMatchingArity = filter (const True) (snd <$> sexps)
                 funsWithMatchingArity = filter (\s -> arity s == Just (length args)) (snd <$> sexps)
                 filterBasedOnReturnType :: PossibleTypes -> Sexp -> Bool
-                -- filterBasedOnReturnType _ _ = True
                 filterBasedOnReturnType AllTypes _ = True
                 filterBasedOnReturnType NonVoidTypes s = returnType' s /= Atom "void"
                 filterBasedOnReturnType (TheseTypes types) s = elem (returnType' s) types
@@ -69,7 +65,8 @@ typeCheckCall env@(Env map) expectedReturnType ve@((VarExpr () funName) : args) 
                 [] -> Left $ NoFunctionWithThatArityAndReturnTypeError funName
                 -- [exactMatch] -> Right $ Typed (TheseTypes [fromJust $ returnType exactMatch], ve)
                 -- Right (TheseTypes [fromJust $ returnType exactMatch], ve)
-                [exactMatch :: Sexp] -> Right $ (TheseTypes . singleton) <<$>> applyFunctionTypeToCall exactMatch ve
+                [exactMatch :: Sexp] -> typeCheckCallWithFunctionType env exactMatch varExpr
+                    -- Right $ (TheseTypes . singleton) <<$>> applyFunctionTypeToCall exactMatch ve
                 (possibleMatches :: [Sexp]) -> 
                     let 
                         typedArgs :: [Either TypeCheckError (Expr PossibleTypes)]
@@ -86,7 +83,7 @@ typeCheckCall env@(Env map) expectedReturnType ve@((VarExpr () funName) : args) 
                                 let 
                                     paramAndArgMatch :: Sexp -> Expr PossibleTypes -> Bool
                                     paramAndArgMatch s e = 
-                                        either (const False) (const True) $ intersectPossibleTypes (TheseTypes [s]) (getReturnType e)
+                                        either (const False) (const True) $ intersectPossibleTypes (TheseTypes [s]) (getExprType e)
                                     filterPossibleMatchesByArgType :: Sexp -> Bool
                                     filterPossibleMatchesByArgType param = 
                                         let
@@ -98,16 +95,55 @@ typeCheckCall env@(Env map) expectedReturnType ve@((VarExpr () funName) : args) 
                                 in
                                     case filter filterPossibleMatchesByArgType possibleMatches of
                                         [] -> Left $ NoFunctionWithThoseArgTypesError funName
-                                        [exactMatch' :: Sexp] -> Right $ (TheseTypes . singleton) <<$>> applyFunctionTypeToCall exactMatch' ve
+                                        [exactMatch' :: Sexp] -> Right (thisType $ returnType' exactMatch', thisType <<$>> applyFunctionTypeToCall exactMatch' varExpr)
                                         possibleMatches' -> Left $ AmbiguousFunctionOverloadError funName
 
+typeCheckCallWithFunctionType :: Env -> Sexp -> [Expr ()] -> Either TypeCheckError (PossibleTypes, [Expr PossibleTypes])
+typeCheckCallWithFunctionType env functionType (varExpr@(VarExpr () funName) : args) = 
+    let 
+        args' :: Either TypeCheckError [Expr PossibleTypes]
+        -- args' = sequence $ mapListWithIndex (\i arg -> typeCheckExpr env (TheseTypes [funTypeAtIndex i functionType]) arg) args
+        args' = sequence $ mapListWithIndex (\i arg -> typeCheckExpr env (TheseTypes [funTypeAtIndex i functionType]) arg) args
+    in 
+        case args' of
+            Left err -> Left err
+            Right (args'' :: [Expr PossibleTypes]) -> Right (TheseTypes [returnType' functionType], VarExpr (TheseTypes [returnType' functionType]) funName : args'')
+
 typeCheckExpr :: Env -> PossibleTypes -> Expr () -> Either TypeCheckError (Expr PossibleTypes)
-typeCheckExpr _ expected (LitExpr lit) = Right $ LitExpr $ typeCheckLit lit
+typeCheckExpr _ expected (LitExpr lit) = 
+    let 
+        typedLit :: Lit Sexp
+        typedLit = typeCheckLit lit
+    in 
+        case expected of
+            AllTypes -> Right $ LitExpr $ mapLitType thisType typedLit
+            NonVoidTypes -> Right $ LitExpr $ mapLitType thisType typedLit
+            TheseTypes types_ -> undefined
+
+        -- intersection
+        -- case expected of
+        --         if intersectPossibleTypes expected theseTypes -- elem (getReturnType typedLit) types_
+        --         then undefined
+        --         else undefined
+        --     AllTypes -> Right $ LitExpr typedLit
+        --     NonVoidTypes -> Right $ LitExpr typedLit
+        --     theseTypes@(TheseTypes _) -> 
+
+        -- if elem (getReturnType typedLit) 
+        -- then undefined
+        -- else undefined
+        -- Right $ LitExpr $ typeCheckLit lit
+
 typeCheckExpr env expected (VarExpr () varName) = 
     case typeCheckVarExpr env expected varName of
         Left err -> Left err
         Right (type_, varName') -> Right $ VarExpr type_ varName'
-typeCheckExpr env expected (CallExpr exprs) = CallExpr <$> typeCheckCall env expected exprs
+typeCheckExpr env expected (CallExpr () exprs) = uncurry CallExpr <$> typeCheckCall env expected exprs
+    -- let 
+    --     asdf :: Int
+    --     asdf = (uncurry CallExpr) <$> typeCheckCall env expected exprs
+    -- in
+    --     undefined
 
 typeCheckVarDef :: Env -> TopID -> VarDef () -> Either TypeCheckError (Env, VarDef PossibleTypes)
 typeCheckVarDef env id (VarDef varNames varType varExprs) = 
@@ -149,7 +185,7 @@ typeCheckBody env returnType (RetBody retExpr) =
 typeCheckBody env returnType (VarBody varDef) = VarBody <<$>> typeCheckVarDef env Nothing varDef
 typeCheckBody env returnType (IfBody _ _) = undefined
 typeCheckBody env returnType (ForBody _ _ _ _) = undefined
-typeCheckBody env returnType (CallBody exprs) = (env, ) . CallBody <$> typeCheckCall env voidType exprs
+typeCheckBody env returnType (CallBody exprs) = (env, ) . CallBody . snd <$> typeCheckCall env voidType exprs
 
 typeCheckBodies :: Env -> Sexp -> [Body ()] -> Either TypeCheckError (Env, [Body PossibleTypes])
 typeCheckBodies env returnType bodies = dropSnd <$> typeCheckBodies' env returnType bodies []
@@ -173,7 +209,7 @@ typeCheckTop env (VarTop varDef id) = (`VarTop` id) . snd <$> typeCheckVarDef en
 
 typeCheckStat :: Env -> Stat () -> Either TypeCheckError (Env, Stat PossibleTypes)
 typeCheckStat env (VarStat varDef) = VarStat <<$>> typeCheckVarDef env Nothing varDef
-typeCheckStat env (CallStat exprs) = (env, ) . CallStat <$> typeCheckCall env (TheseTypes [Atom "void"]) exprs
+typeCheckStat env (CallStat exprs) = (env, ) . CallStat . snd<$> typeCheckCall env (TheseTypes [Atom "void"]) exprs
 
 globalEnv :: [Top () Int] -> Either TypeCheckError Env
 globalEnv tops = 

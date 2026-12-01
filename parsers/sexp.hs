@@ -85,7 +85,7 @@ parseIdentifier _ = empty
 
 parseExpr :: Sexp -> CompileResult (Expr ())
 parseExpr s =
-    (CallExpr <$> parseCall s)
+    (CallExpr () <$> parseCall s)
         <|> (LitExpr <$> parseLit s)
         <|> (VarExpr () <$> parseIdentifier s)
 
@@ -136,7 +136,7 @@ parseVar (List (Atom "var" : rest)) =
         finalizeExprs namesLen valueExprs_ =
             let valLen = length valueExprs_ in
             if valLen == 0 then
-                pure $ replicate namesLen (Just $ CallExpr [VarExpr () "init"])
+                pure $ replicate namesLen (Just $ CallExpr () [VarExpr () "init"])
             else if valLen == namesLen then
                 pure valueExprs_
             else if valLen == 1 then
