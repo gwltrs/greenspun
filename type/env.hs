@@ -62,10 +62,31 @@ envFromTops tops =
         -- mapFirst :: (String, EnvEntry, EnvEntry) -> (String, Sexp, Sexp)
         -- mapFirst (s, e1, e2) = (s, firstEntryType e1, firstEntryType e2)
     in
-        addManyToEnv entries emptyEnv
+        addManyToEnv entries standardLibraryEnv
 
-emptyEnv :: Env
-emptyEnv = Env M.empty
+-- emptyEnv :: Env
+-- emptyEnv = Env M.empty
+
+standardLibraryEnv :: Env
+standardLibraryEnv = 
+    let 
+        map :: M.Map String EnvEntry
+        map = M.fromList [
+            ("default", FunsEntry [
+                (Nothing, List [Atom "->", Atom "bool"]),
+                (Nothing, List [Atom "->", Atom "i32"])
+            ]),
+            ("+", FunsEntry [
+                (Nothing, List [Atom "->", Atom "i32", Atom "i32", Atom "i32"])
+            ]),
+            ("-", FunsEntry [
+                (Nothing, List [Atom "->", Atom "i32", Atom "i32"]),
+                (Nothing, List [Atom "->", Atom "i32", Atom "i32", Atom "i32"])
+            ])
+            
+            ]
+    in
+        Env map
 
 allEntryTypes :: EnvEntry -> [Sexp]
 allEntryTypes (VarEntry _ var) = [var]

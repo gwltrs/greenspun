@@ -136,7 +136,7 @@ parseVar (List (Atom "var" : rest)) =
         finalizeExprs namesLen valueExprs_ =
             let valLen = length valueExprs_ in
             if valLen == 0 then
-                pure $ replicate namesLen (Just $ CallExpr () [VarExpr () "init"])
+                pure $ replicate namesLen (Just $ CallExpr () [VarExpr () "default"])
             else if valLen == namesLen then
                 pure valueExprs_
             else if valLen == 1 then
