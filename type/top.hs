@@ -27,7 +27,7 @@ data Body a
     = FunBody (FunDef a) -- String [(String, Sexp)] Sexp [Body a]
     | RetBody (Maybe (Expr a))
     | VarBody (VarDef a)
-    | IfBody [(Expr a, [Body a])] (Maybe [Body a])
+    | IfBody (IfDef a)
     | ForBody (Maybe (Stat a)) (Maybe (Expr a)) (Maybe (Stat a)) [Body a]
     | CallBody [Expr a]
     deriving (Show, Eq)
@@ -47,6 +47,9 @@ data VarDef a = VarDef [String] Sexp [Maybe (Expr a)]
     deriving (Show, Eq)
 
 data FunDef a = FunDef String [(String, Sexp)] Sexp [Body a]
+    deriving (Show, Eq)
+
+data IfDef a = IfDef [(Expr a, [Body a])] (Maybe [Body a]) 
     deriving (Show, Eq)
 
 class (ReturnTypeable t a) where

@@ -43,7 +43,7 @@ typeCheckVarExpr (Env map) expectedTypes varName =
     -- fixVarExprNotBeingProperlyTypedWhenTheTypeIsAFunction
     case allEntryTypes <$> lookup varName map of
         Nothing -> Left $ NoValueWithNameError varName
-        Just allEntries' -> (, varName) <$> intersectPossibleTypes (traceLabel "expectedTypes" expectedTypes) (TheseTypes allEntries')
+        Just allEntries' -> (, varName) <$> intersectPossibleTypes expectedTypes (TheseTypes allEntries')
 
 typeCheckCall :: Env -> PossibleTypes -> [Expr ()] -> Either TypeCheckError (PossibleTypes, [Expr PossibleTypes])
 typeCheckCall (Env map) _ ((LitExpr l) : args) = Left $ CallMadeWithNonFunctionTypeError $ getLitType $ typeCheckLit l
@@ -55,13 +55,13 @@ typeCheckCall env@(Env map) expectedReturnType varExpr@((VarExpr () funName) : a
         Just (FunsEntry sexps) -> 
             let
                 funsWithMatchingArity :: [Sexp]
-                funsWithMatchingArity = traceLabel "funsWithMatchingArity " $ filter (\s -> arity s == Just (length args)) (snd <$> sexps)
+                funsWithMatchingArity = filter (\s -> arity s == Just (length args)) (snd <$> sexps)
                 filterBasedOnReturnType :: PossibleTypes -> Sexp -> Bool
                 filterBasedOnReturnType AllTypes _ = True
                 filterBasedOnReturnType NonVoidTypes s = returnType' s /= Atom "void"
                 filterBasedOnReturnType (TheseTypes types) s = elem (returnType' s) types
                 funsWithMatchingReturnType :: [Sexp]
-                funsWithMatchingReturnType = traceLabel "funsWithMatchingReturnType" $ filter (filterBasedOnReturnType expectedReturnType) funsWithMatchingArity
+                funsWithMatchingReturnType = filter (filterBasedOnReturnType expectedReturnType) funsWithMatchingArity
             in case funsWithMatchingReturnType of
                 [] -> Left $ NoFunctionWithThatArityAndReturnTypeError funName
                 -- [exactMatch] -> Right $ Typed (TheseTypes [fromJust $ returnType exactMatch], ve)
@@ -160,6 +160,28 @@ typeCheckFunDef env topID funDef@(FunDef funName params returnType body) =
             Left err -> Left err
             Right (env', bodies) -> Right (env', FunDef funName params returnType bodies)
 
+typeCheckIf :: Env -> Sexp -> IfDef () -> Either TypeCheckError (IfDef PossibleTypes)
+typeCheckIf env returnType (IfDef ifsAndElseIfs else_) = 
+    let 
+        typeCheckIfAndElseIf :: (Expr (), [Body ()]) -> Either TypeCheckError (Expr PossibleTypes, [Body PossibleTypes])
+        typeCheckIfAndElseIf (expr, bodies) = 
+            let 
+                expr' :: Either TypeCheckError (Expr PossibleTypes)
+                expr' = typeCheckExpr env (thisAtom "bool") expr
+                bodies' :: Either TypeCheckError [Body PossibleTypes]
+                bodies' = snd <$> typeCheckBodies env returnType bodies
+            in
+                (,) <$> expr' <*> bodies'
+        typeCheckElse :: Maybe [Body ()] -> Either TypeCheckError (Maybe [Body PossibleTypes])
+        typeCheckElse Nothing = Right Nothing
+        typeCheckElse (Just else') = Just . snd <$> typeCheckBodies env returnType else' 
+        ifsAndElseIfs' :: Either TypeCheckError [(Expr PossibleTypes, [Body PossibleTypes])]
+        ifsAndElseIfs' = mapM typeCheckIfAndElseIf ifsAndElseIfs
+        else'' :: Either TypeCheckError (Maybe [Body PossibleTypes])
+        else'' = typeCheckElse else_
+    in
+        IfDef <$> ifsAndElseIfs' <*> else''
+
 typeCheckBody :: Env -> Sexp -> Body () -> Either TypeCheckError (Env, Body PossibleTypes)
 typeCheckBody env returnType (FunBody funDef) = FunBody <<$>> typeCheckFunDef env Nothing funDef
 typeCheckBody env returnType (RetBody retExpr) = 
@@ -169,7 +191,7 @@ typeCheckBody env returnType (RetBody retExpr) =
         (nonVoidReturnType, Nothing) -> Left $ ExpectedXsButGotYsError NonVoidTypes voidType
         (nonVoidReturnType, Just retExpr') -> (env, ) . RetBody . Just <$> typeCheckExpr env (thisType returnType) retExpr'
 typeCheckBody env returnType (VarBody varDef) = VarBody <<$>> typeCheckVarDef env Nothing varDef
-typeCheckBody env returnType (IfBody _ _) = undefined
+typeCheckBody env returnType (IfBody ifDef) = (env, ) . IfBody <$> typeCheckIf env returnType ifDef
 typeCheckBody env returnType (ForBody _ _ _ _) = undefined
 typeCheckBody env returnType (CallBody exprs) = (env, ) . CallBody . snd <$> typeCheckCall env voidType exprs
 
@@ -186,7 +208,7 @@ typeCheckBodies' env returnType (oldHead : oldTail) newBodies =
     in
         case oldHead' of
             Left err -> Left err
-            Right (env', oldHead'') -> Right (env', oldTail, newBodies ++ [oldHead''])
+            Right (env', oldHead'') -> typeCheckBodies' env' returnType oldTail (newBodies ++ [oldHead''])
 
 typeCheckTop :: Env -> Top () Int -> Either TypeCheckError (Top PossibleTypes Int)
 typeCheckTop env (FunTop funDef id) = (`FunTop` id) . snd <$> typeCheckFunDef env (Just id) funDef

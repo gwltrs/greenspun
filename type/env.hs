@@ -67,30 +67,115 @@ envFromTops tops =
 -- emptyEnv :: Env
 -- emptyEnv = Env M.empty
 
-standardLibraryEnv :: Env
-standardLibraryEnv = 
-    let 
-        map :: M.Map String EnvEntry
-        map = M.fromList [
-            ("default", FunsEntry [
-                (Nothing, List [Atom "->", Atom "bool"]),
-                (Nothing, List [Atom "->", Atom "i32"])
-            ]),
-            ("+", FunsEntry [
-                (Nothing, List [Atom "->", Atom "i32", Atom "i32", Atom "i32"])
-            ]),
-            ("-", FunsEntry [
-                (Nothing, List [Atom "->", Atom "i32", Atom "i32"]),
-                (Nothing, List [Atom "->", Atom "i32", Atom "i32", Atom "i32"])
-            ])
-            
-            ]
-    in
-        Env map
-
 allEntryTypes :: EnvEntry -> [Sexp]
 allEntryTypes (VarEntry _ var) = [var]
 allEntryTypes (FunsEntry funs) = snd <$> funs
 
 firstEntryType :: EnvEntry -> Sexp
 firstEntryType = head . allEntryTypes
+
+slRow :: [String] -> (TopID, Sexp)
+slRow funTypes = (Nothing, List (Atom "->" : (Atom <$> funTypes)))
+
+standardLibraryEnv :: Env
+standardLibraryEnv = 
+    let 
+        map :: M.Map String EnvEntry
+        map = M.fromList [
+            
+            ("+", FunsEntry [
+                slRow ["i32", "i32", "i32"]
+            ]),
+            ("-", FunsEntry [
+                slRow ["i32", "i32"],
+                slRow ["i32", "i32", "i32"]
+            ]),
+            ("*", FunsEntry [
+                slRow ["i32", "i32", "i32"]
+            ]),
+            ("/", FunsEntry [
+                slRow ["i32", "i32", "i32"]
+            ]),
+            ("%", FunsEntry [
+                slRow ["i32", "i32", "i32"]
+            ]),
+            ("++", FunsEntry [
+                slRow ["i32", "void"]
+            ]), 
+            ("--", FunsEntry [
+                slRow ["i32", "void"]
+            ]), 
+
+            ("==", FunsEntry [
+                slRow ["bool", "bool", "bool"],
+                slRow ["char", "char", "bool"],
+                slRow ["i32", "i32", "bool"]
+            ]),
+            ("!=", FunsEntry [
+                slRow ["bool", "bool", "bool"],
+                slRow ["char", "char", "bool"],
+                slRow ["i32", "i32", "bool"]
+            ]), 
+            (">", FunsEntry [
+                slRow ["bool", "bool", "bool"],
+                slRow ["char", "char", "bool"],
+                slRow ["i32", "i32", "bool"]
+            ]), 
+            ("<", FunsEntry [
+                slRow ["bool", "bool", "bool"],
+                slRow ["char", "char", "bool"],
+                slRow ["i32", "i32", "bool"]
+            ]), 
+            (">=", FunsEntry [
+                slRow ["bool", "bool", "bool"],
+                slRow ["char", "char", "bool"],
+                slRow ["i32", "i32", "bool"]
+            ]), 
+            ("<=", FunsEntry [
+                slRow ["bool", "bool", "bool"],
+                slRow ["char", "char", "bool"],
+                slRow ["i32", "i32", "bool"]
+            ]), 
+
+            ("!", FunsEntry [
+                slRow ["bool", "bool"]
+            ]), 
+            ("&&", FunsEntry [
+                slRow ["bool", "bool", "bool"]
+            ]), 
+            ("||", FunsEntry [
+                slRow ["bool", "bool", "bool"]
+            ]), 
+
+            ("~", FunsEntry [
+                slRow ["i32", "i32"]
+            ]), 
+            ("&", FunsEntry [
+                slRow ["i32", "i32", "i32"]
+            ]), 
+            ("|", FunsEntry [
+                slRow ["i32", "i32", "i32"]
+            ]), 
+            ("^", FunsEntry [
+                slRow ["i32", "i32", "i32"]
+            ]), 
+            ("<<", FunsEntry [
+                slRow ["i32", "i32", "i32"]
+            ]), 
+            (">>", FunsEntry [
+                slRow ["i32", "i32", "i32"]
+            ]), 
+
+            ("?:", FunsEntry [
+                slRow ["bool", "A", "A"]
+            ]), 
+
+            ("default", FunsEntry [
+                slRow ["bool"],
+                slRow ["i32"]
+            ])
+            
+            
+            ]
+    in
+        Env map

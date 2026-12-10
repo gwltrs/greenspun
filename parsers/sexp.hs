@@ -15,6 +15,7 @@ import Data.Maybe
 import Data.Function ((&))
 import Control.Monad (mfilter, join, foldM)
 import Type.CompileResult
+import Type.Top
 
 -- envEntryFromTop :: Top () () -> [(String, EnvEntry)]
 -- envEntryFromTop (FunTop (FunDef name params returnType body)) = 
@@ -150,12 +151,12 @@ parseVar (List (Atom "var" : rest)) =
         pure $ VarDef names (rest !! 1) valueExprs2
 parseVar _ = empty
 
-parseIf :: Sexp -> CompileResult ([(Expr (), [Body ()])], Maybe [Body ()])
+parseIf :: Sexp -> CompileResult (IfDef ()) -- ([(Expr (), [Body ()])], Maybe [Body ()])
 parseIf (Atom _) = empty
 parseIf (List [Atom "if"]) = failCompile EmptyIfStatementError
 parseIf (List sexps@(Atom "if" : _)) =
     let
-        keywords = Atom <$> ["if", ":else-if", ":else"]
+        keywords = Atom <$> ["if", "else-if", "else"]
         ifSplits = splitAndKeepDelim (`elem` keywords) sexps
     in do
         ifChunks <- traverse parseIfChunk (traceLabel "ifSplits" ifSplits)
@@ -163,7 +164,7 @@ parseIf (List sexps@(Atom "if" : _)) =
             failCompile IfStatementIncorrectKeywordSequenceError
         else
             let (conds, elses) = break isElseChunk ifChunks
-            in pure (fromCondChunk <$> conds, fromElseChunk <$> safeLast elses)
+            in pure $ IfDef (fromCondChunk <$> conds) (fromElseChunk <$> safeLast elses)
 parseIf _ = empty
 
 data IfChunk
@@ -202,8 +203,8 @@ validateIfChunks _ = False
 
 parseIfChunk :: [Sexp] -> CompileResult IfChunk
 parseIfChunk (Atom "if" : (s : ss)) = If <$> liftA2 (,) (parseExpr s) (traverse parseBody ss)
-parseIfChunk (Atom ":else-if" : (s : ss)) = ElseIf <$> liftA2 (,) (parseExpr s) (traverse parseBody ss)
-parseIfChunk (Atom ":else" : rest) = Else <$> traverse parseBody rest
+parseIfChunk (Atom "else-if" : (s : ss)) = ElseIf <$> liftA2 (,) (parseExpr s) (traverse parseBody ss)
+parseIfChunk (Atom "else" : rest) = Else <$> traverse parseBody rest
 parseIfChunk _ = nonEx "parseIfChunk"
 
 allowNil :: (Sexp -> CompileResult a) -> (Sexp -> CompileResult (Maybe a))
@@ -229,7 +230,7 @@ parseBody s =
     (FunBody <$> parseFun s)
     <|> (RetBody <$> parseRet s)
     <|> (VarBody <$> parseVar s)
-    -- <|> (uncurry IfBody <$> parseIf s)
+    <|> (IfBody <$> parseIf s)
     <|> (uncurry4 ForBody <$> parseFor s)
     <|> (CallBody <$> parseCall s)
 
