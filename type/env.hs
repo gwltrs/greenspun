@@ -4,7 +4,7 @@ import Type.Sexp
 import qualified Data.Map as M
 import Data.Maybe (fromJust, fromMaybe)
 import Type.Top
-import Data.Bifunctor (first)
+import Data.Bifunctor (first, second)
 import Control.Monad (liftM2)
 import Data.Containers.ListUtils (nubOrd)
 
@@ -49,6 +49,19 @@ topToEntries (VarTop (VarDef varNames varType _) varID) =
     in
         map mapVarName varNames
 topToEntries (IncludeTop _ _) = []
+
+funDefEntriesForTheBody :: TopID -> FunDef () -> [(String, EnvEntry)]
+funDefEntriesForTheBody topID funDef@(FunDef funName params returnType _) = 
+    let
+        funsEntry :: (String, EnvEntry)
+        funsEntry = (funName, FunsEntry [(topID, getFunDefType funDef)])
+        varEntries :: [(String, EnvEntry)]
+        -- varEntries = (\(pName, pType) -> (pName, VarEntry topID pType)) <$> params
+        varEntries = second (VarEntry topID) <$> params
+    in
+        funsEntry : varEntries
+
+-- env' = addToEnv funName (FunsEntry [(topID, getFunDefType funDef)]) env 
 
 entryFromType :: TopID -> Sexp -> EnvEntry
 entryFromType topID f@(List (Atom "->" : _)) = FunsEntry [(topID, f)]
@@ -173,9 +186,11 @@ standardLibraryEnv =
             ("default", FunsEntry [
                 slRow ["bool"],
                 slRow ["i32"]
+            ]),
+
+            ("printf", FunsEntry [
+                (Nothing, List [Atom "->" , List [Atom "*", Atom "char"], Atom "void"]) 
             ])
-            
-            
             ]
     in
         Env map

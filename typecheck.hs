@@ -14,12 +14,12 @@ import Type.Top
 import Data.Functor ((<&>))
 import Data.Function ((&))
 import Control.Monad (when)
-import Type.Top (applyFunctionTypeToCall, voidType, mapLitType)
+import Type.Top (voidType, mapLitType)
 import ListT
 import MaybeT
-import Type.Env (addManyToEnv)
-import Utils (traceLabel)
--- import Type.GlobalEnv
+import Type.Env (addManyToEnv, funDefEntriesForTheBody)
+import Utils (traceLabel, nonEx) -- import Type.GlobalEnv
+import Data.Bifunctor (first)
 
 data TypeCheckError 
     = ExpectedXsButGotYsError PossibleTypes PossibleTypes
@@ -79,7 +79,7 @@ typeCheckCall env@(Env map) expectedReturnType varExpr@((VarExpr () funName) : a
                                 typeCheckExpr env expectedTypes arg)
                     in
                         case sequence typedArgs of
-                            Left error -> Left error
+                            Left err -> Left err
                             Right (typedArgs' :: [Expr PossibleTypes]) -> 
                                 let 
                                     paramAndArgMatch :: Sexp -> Expr PossibleTypes -> Bool
@@ -96,7 +96,10 @@ typeCheckCall env@(Env map) expectedReturnType varExpr@((VarExpr () funName) : a
                                 in
                                     case filter filterPossibleMatchesByArgType possibleMatches of
                                         [] -> Left $ NoFunctionWithThoseArgTypesError funName
-                                        [exactMatch' :: Sexp] -> Right (thisType $ returnType' exactMatch', thisType <<$>> applyFunctionTypeToCall exactMatch' varExpr)
+                                        [exactMatch' :: Sexp] -> -- Right (thisType $ returnType' exactMatch', thisType <<$>> applyFunctionTypeToCall env exactMatch' varExpr)
+                                            case applyFunctionTypeToCall env exactMatch' varExpr of
+                                                Left err -> Left err
+                                                Right typedCall -> Right (thisType $ returnType' exactMatch', typedCall)
                                         possibleMatches' -> Left $ AmbiguousFunctionOverloadError funName
 
 typeCheckCallWithFunctionType :: Env -> Sexp -> [Expr ()] -> Either TypeCheckError (PossibleTypes, [Expr PossibleTypes])
@@ -109,6 +112,30 @@ typeCheckCallWithFunctionType env functionType (varExpr@(VarExpr () funName) : a
         case args' of
             Left err -> Left err
             Right (args'' :: [Expr PossibleTypes]) -> Right (TheseTypes [returnType' functionType], VarExpr (TheseTypes [functionType]) funName : args'')
+
+applyFunctionTypeToCall :: Env -> Sexp -> [Expr ()] -> Either TypeCheckError [Expr PossibleTypes]
+applyFunctionTypeToCall env funType@(List (Atom "->" : types)) ((VarExpr () varName) : argExprs) = 
+    let 
+        mapArg :: Int -> Expr () -> Either TypeCheckError (Expr PossibleTypes)
+        mapArg i (VarExpr () v) = Right (VarExpr (thisType (types !! i)) v)
+        mapArg i l@(LitExpr _) = Right (thisType (types !! i) <$ l)
+        mapArg i (CallExpr () exprs) = 
+            let
+                typedCall :: Either TypeCheckError (PossibleTypes, [Expr PossibleTypes]) 
+                typedCall = typeCheckCall env (thisType $ types !! i) exprs
+            in
+                case typedCall of
+                    Left err -> Left err
+                    Right (returnType, typedExprs) -> Right $ CallExpr returnType typedExprs
+        typedArgs :: Either TypeCheckError [Expr PossibleTypes]
+        typedArgs = sequence $ mapListWithIndex mapArg argExprs
+    in
+        case typedArgs of
+            Left err -> Left err
+            Right typedArgs' -> Right (VarExpr (thisType funType) varName : typedArgs')
+
+        -- undefined -- Right (VarExpr funType varName : typedArgs)
+applyFunctionTypeToCall _ _ _ = nonEx "applyFunctionTypeToCall"
 
 typeCheckExpr :: Env -> PossibleTypes -> Expr () -> Either TypeCheckError (Expr PossibleTypes)
 typeCheckExpr _ expected (LitExpr lit) = 
@@ -151,14 +178,15 @@ typeCheckVarDef env id (VarDef varNames varType varExprs) =
 typeCheckFunDef :: Env -> TopID -> FunDef () -> Either TypeCheckError (Env, FunDef PossibleTypes)
 typeCheckFunDef env topID funDef@(FunDef funName params returnType body) = 
     let 
-        env' :: Either (String, EnvEntry, EnvEntry) Env
-        env' = addToEnv funName (FunsEntry [(topID, getFunDefType funDef)]) env
+        env' :: Either TypeCheckError Env
+        -- env' = addToEnv funName (FunsEntry [(topID, getFunDefType funDef)]) env
+        env' = first toTypeCheckError $ addManyToEnv (funDefEntriesForTheBody topID funDef) env -- funName (FunsEntry [(topID, getFunDefType funDef)]) env
         body' :: Either TypeCheckError (Env, [Body PossibleTypes])
-        body' = typeCheckBodies env returnType body
+        body' = (\e -> typeCheckBodies e returnType body) =<< env'
     in
         case body' of
             Left err -> Left err
-            Right (env', bodies) -> Right (env', FunDef funName params returnType bodies)
+            Right (env'', bodies) -> Right (env'', FunDef funName params returnType bodies)
 
 typeCheckIf :: Env -> Sexp -> IfDef () -> Either TypeCheckError (IfDef PossibleTypes)
 typeCheckIf env returnType (IfDef ifsAndElseIfs else_) = 
@@ -182,6 +210,31 @@ typeCheckIf env returnType (IfDef ifsAndElseIfs else_) =
     in
         IfDef <$> ifsAndElseIfs' <*> else''
 
+typeCheckFor :: Env -> Sexp -> ForDef () -> Either TypeCheckError (ForDef PossibleTypes)
+typeCheckFor env_ returnType (ForDef init cond post bodies) = 
+    let
+        init' :: Maybe (Stat ()) -> Either TypeCheckError (Env, Maybe (Stat PossibleTypes))
+        init' Nothing = pure (env_, Nothing)
+        init' (Just i) = Just <<$>> typeCheckStat env_ i
+        -- env' :: Env
+        -- init'' :: (Maybe (Stat PossibleTypes))
+        -- (env', init'') = init' init
+        cond' :: Env -> Maybe (Expr ()) -> Either TypeCheckError (Maybe (Expr PossibleTypes))
+        cond' _ Nothing = pure Nothing
+        cond' e (Just c) = Just <$> typeCheckExpr e (thisAtom "bool") c
+        post' :: Env -> Maybe (Stat ()) -> Either TypeCheckError (Maybe (Stat PossibleTypes))
+        post' _ Nothing = pure Nothing
+        post' e (Just p) = Just . snd <$> typeCheckStat e p
+        bodies' :: Env -> Either TypeCheckError [Body PossibleTypes]
+        bodies' e = snd <$> typeCheckBodies e returnType bodies
+    in do
+        (env', init'') <- init' init
+        cond'' <- cond' env' cond
+        post'' <- post' env' post
+        bodies'' <- bodies' env'
+        pure $ ForDef init'' cond'' post'' bodies''
+        -- ForDef <$> init'' <*> cond' cond <*> post' post <*> bodies'
+
 typeCheckBody :: Env -> Sexp -> Body () -> Either TypeCheckError (Env, Body PossibleTypes)
 typeCheckBody env returnType (FunBody funDef) = FunBody <<$>> typeCheckFunDef env Nothing funDef
 typeCheckBody env returnType (RetBody retExpr) = 
@@ -192,7 +245,7 @@ typeCheckBody env returnType (RetBody retExpr) =
         (nonVoidReturnType, Just retExpr') -> (env, ) . RetBody . Just <$> typeCheckExpr env (thisType returnType) retExpr'
 typeCheckBody env returnType (VarBody varDef) = VarBody <<$>> typeCheckVarDef env Nothing varDef
 typeCheckBody env returnType (IfBody ifDef) = (env, ) . IfBody <$> typeCheckIf env returnType ifDef
-typeCheckBody env returnType (ForBody _ _ _ _) = undefined
+typeCheckBody env returnType (ForBody forDef) = (env, ) . ForBody <$> typeCheckFor env returnType forDef
 typeCheckBody env returnType (CallBody exprs) = (env, ) . CallBody . snd <$> typeCheckCall env voidType exprs
 
 typeCheckBodies :: Env -> Sexp -> [Body ()] -> Either TypeCheckError (Env, [Body PossibleTypes])
@@ -220,19 +273,20 @@ typeCheckStat env (VarStat varDef) = VarStat <<$>> typeCheckVarDef env Nothing v
 typeCheckStat env (CallStat exprs) = (env, ) . CallStat . snd <$> typeCheckCall env (TheseTypes [Atom "void"]) exprs
 
 globalEnv :: [Top () Int] -> Either TypeCheckError Env
-globalEnv tops = 
-    let 
-        env :: Either (String, EnvEntry, EnvEntry) Env
-        env = envFromTops tops
-    in 
-        case env of
-            Right env -> Right env
-            Left (name, leftEntry, rightEntry) ->
-                case (leftEntry, rightEntry) of
-                    (VarEntry _ _, VarEntry _ _) -> Left $ DuplicateVariableNameError name
-                    (VarEntry _ varType, FunsEntry _) -> Left $ VarNameAndFunNameConflictError name
-                    (FunsEntry _, VarEntry _ varType) -> Left $ VarNameAndFunNameConflictError name
-                    (FunsEntry _, FunsEntry _) -> Left $ AmbiguousFunctionOverloadError name
+globalEnv tops = first toTypeCheckError $ envFromTops tops 
+    -- let 
+    --     env :: Either (String, EnvEntry, EnvEntry) Env
+    --     env = envFromTops tops
+    -- in 
+    --     case env of
+    --         Right env -> Right env
+    --         Left err -> Left $ toTypeCheckError err
+
+toTypeCheckError :: (String, EnvEntry, EnvEntry) -> TypeCheckError
+toTypeCheckError (name, VarEntry _ _, VarEntry _ _) = DuplicateVariableNameError name
+toTypeCheckError (name, VarEntry _ _, FunsEntry _) = VarNameAndFunNameConflictError name
+toTypeCheckError (name, FunsEntry _, VarEntry _ _) = VarNameAndFunNameConflictError name
+toTypeCheckError (name, FunsEntry _, FunsEntry _) = AmbiguousFunctionOverloadError name
 
 -- topEnvEntry :: Top () -> [(String, EnvEntry)]
 -- topEnvEntry (IncludeTop _) = []

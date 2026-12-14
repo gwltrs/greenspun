@@ -159,7 +159,7 @@ parseIf (List sexps@(Atom "if" : _)) =
         keywords = Atom <$> ["if", "else-if", "else"]
         ifSplits = splitAndKeepDelim (`elem` keywords) sexps
     in do
-        ifChunks <- traverse parseIfChunk (traceLabel "ifSplits" ifSplits)
+        ifChunks <- traverse parseIfChunk ifSplits
         if not (validateIfChunks ifChunks) then
             failCompile IfStatementIncorrectKeywordSequenceError
         else
@@ -212,17 +212,17 @@ allowNil parser sexp = if sexp == List [] then pure Nothing else Just <$> parser
 -- pure Nothing
 -- allowNothing f s = Just <$> f s
 
-parseFor :: Sexp -> CompileResult (Maybe (Stat ()), Maybe (Expr ()), Maybe (Stat ()), [Body ()])
+parseFor :: Sexp -> CompileResult (ForDef ())
 parseFor (Atom _) = empty
 parseFor (List (Atom "for" : rest)) =
     if length rest < 3 then failCompile ForLoopTooFewSexpsError else
     let
-        init = (allowNil parseStat) (rest !! 0)
-        cond = (allowNil parseExpr) (rest !! 1)
-        update = (allowNil parseStat) (rest !! 2)
+        init = allowNil parseStat (rest !! 0)
+        cond = allowNil parseExpr (rest !! 1)
+        update = allowNil parseStat (rest !! 2)
         body = traverse parseBody (drop 3 rest)
     in
-        (,,,) <$> init <*> cond <*> update <*> body
+        ForDef <$> init <*> cond <*> update <*> body
 parseFor _ = empty
 
 parseBody :: Sexp -> CompileResult (Body ())
@@ -231,7 +231,7 @@ parseBody s =
     <|> (RetBody <$> parseRet s)
     <|> (VarBody <$> parseVar s)
     <|> (IfBody <$> parseIf s)
-    <|> (uncurry4 ForBody <$> parseFor s)
+    <|> (ForBody <$> parseFor s)
     <|> (CallBody <$> parseCall s)
 
 parseStat :: Sexp -> CompileResult (Stat ())

@@ -28,7 +28,7 @@ data Body a
     | RetBody (Maybe (Expr a))
     | VarBody (VarDef a)
     | IfBody (IfDef a)
-    | ForBody (Maybe (Stat a)) (Maybe (Expr a)) (Maybe (Stat a)) [Body a]
+    | ForBody (ForDef a)
     | CallBody [Expr a]
     deriving (Show, Eq)
 
@@ -50,6 +50,9 @@ data FunDef a = FunDef String [(String, Sexp)] Sexp [Body a]
     deriving (Show, Eq)
 
 data IfDef a = IfDef [(Expr a, [Body a])] (Maybe [Body a]) 
+    deriving (Show, Eq)
+
+data ForDef a = ForDef (Maybe (Stat a)) (Maybe (Expr a)) (Maybe (Stat a)) [Body a]
     deriving (Show, Eq)
 
 class (ReturnTypeable t a) where
@@ -84,17 +87,6 @@ getOneReturnType t =
         (TheseTypes []) -> error "getTheseTypes: found TheseTypes with zero types"
         (TheseTypes [t]) -> t
         (TheseTypes _) -> error "getTheseTypes: found TheseTypes with multiple types"
-
-applyFunctionTypeToCall :: Sexp -> [Expr ()] -> [Expr Sexp]
-applyFunctionTypeToCall funType@(List (Atom "->" : types)) ((VarExpr () varName) : argExprs) = 
-    let 
-        mapArg :: Int -> Expr () -> Expr Sexp
-        mapArg i (VarExpr () v) = VarExpr (types !! i) v
-        mapArg i l@(LitExpr _) = types !! i <$ l
-        mapArg i (CallExpr _ _) = error "applyFunctionTypeToCall: recursive application not yet implemented"
-    in
-        VarExpr funType varName : mapListWithIndex mapArg argExprs
-applyFunctionTypeToCall _ _ = nonEx "applyFunctionTypeToCall"
 
 thisType :: Sexp -> PossibleTypes
 thisType s = TheseTypes [s]
