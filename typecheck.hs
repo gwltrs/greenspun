@@ -265,7 +265,7 @@ typeCheckBodies' env returnType (oldHead : oldTail) newBodies =
 
 typeCheckTop :: Env -> Top () Int -> Either TypeCheckError (Top PossibleTypes Int)
 typeCheckTop env (FunTop funDef id) = (`FunTop` id) . snd <$> typeCheckFunDef env (Just id) funDef
-typeCheckTop _ (IncludeTop includes id) = Right $ IncludeTop includes id
+typeCheckTop _ (IncludeTop includes) = Right $ IncludeTop includes
 typeCheckTop env (VarTop varDef id) = (`VarTop` id) . snd <$> typeCheckVarDef env (Just id) varDef
 
 typeCheckStat :: Env -> Stat () -> Either TypeCheckError (Env, Stat PossibleTypes)

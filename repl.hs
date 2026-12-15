@@ -13,6 +13,7 @@ import qualified Parsers.String as PS
 import Type.CompileResult (fromCompileSuccess, CompileResult(..), CompileError)
 import PrettyGHCI (prettifyGHCI)
 import TypeCheck (typeCheckTop, globalEnv)
+import Transpile (organizeIncludes)
 
 file :: String -> IO String
 file name = do

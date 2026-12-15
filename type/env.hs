@@ -48,7 +48,7 @@ topToEntries (VarTop (VarDef varNames varType _) varID) =
             else (vn, VarEntry (Just varID) varType)
     in
         map mapVarName varNames
-topToEntries (IncludeTop _ _) = []
+topToEntries (IncludeTop _) = []
 
 funDefEntriesForTheBody :: TopID -> FunDef () -> [(String, EnvEntry)]
 funDefEntriesForTheBody topID funDef@(FunDef funName params returnType _) = 
@@ -189,7 +189,8 @@ standardLibraryEnv =
             ]),
 
             ("printf", FunsEntry [
-                (Nothing, List [Atom "->" , List [Atom "*", Atom "char"], Atom "void"]) 
+                (Nothing, List [Atom "->" , List [Atom "*", Atom "char"], Atom "void"]),
+                slRow ["i32", "void"]
             ])
             ]
     in

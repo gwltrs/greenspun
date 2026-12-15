@@ -33,7 +33,8 @@ main = do
         Just sexps ->
             case sequence (parseTop <$> sexps) of
                 CompileResult (Right (Just tops)) -> 
-                    writeFile "output.c" (transpileAll tops)
+                    undefined
+                    -- writeFile "output.c" (transpileAll tops)
                     -- putStrLn $ 
                 CompileResult (Left errs) -> putStrLn ("Errors: " ++ show errs)
                 CompileResult (Right Nothing) -> putStrLn "Failed to parse"

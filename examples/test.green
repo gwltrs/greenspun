@@ -1,9 +1,19 @@
+(include "mylib.h" "math.h")
+
 (fun fizz-buzz (up-to i32)
     (fun %? (x i32 y i32) -> bool (return (== 0 (% x y))))
     (for (var i i32 1) (<= i up-to) (++ i)
         (if (&& (%? i 3) (%? i 5))
-            (printf "FizzBuzz\n")
+            (printf i)  
+            (printf ": FizzBuzz\n")
         else-if (%? i 3)
-            (printf "Fizz\n")
+            (printf i)  
+            (printf ": Fizz\n")
         else-if (%? i 5)
-            (printf "Buzz\n"))))
+            (printf i)  
+            (printf ": Buzz\n")
+        else 
+            (printf i))))
+
+(include "stdlib.h")
+(include "mylib.h")

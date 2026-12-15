@@ -51,7 +51,7 @@ import Type.Top
 parseTop :: Sexp -> CompileResult (Top () ())
 parseTop s = ((`FunTop` ()) <$> parseFun s)
     <|> ((`VarTop` ()) <$> parseVar s)
-    <|> ((`IncludeTop` ()) <$> parseInclude s)
+    <|> (IncludeTop <$> parseInclude s)
 
 parseLit :: Sexp -> CompileResult (Lit ())
 parseLit (Atom "true") = pure $ BoolLit () True

@@ -24,7 +24,7 @@ data Expr a
     deriving (Show, Eq, Functor)
 
 data Body a
-    = FunBody (FunDef a) -- String [(String, Sexp)] Sexp [Body a]
+    = FunBody (FunDef a)
     | RetBody (Maybe (Expr a))
     | VarBody (VarDef a)
     | IfBody (IfDef a)
@@ -38,9 +38,9 @@ data Stat a
     deriving (Show, Eq)
 
 data Top t i
-    = FunTop (FunDef t) i -- String [(String, Sexp)] Sexp [Body a]
+    = FunTop (FunDef t) i 
     | VarTop (VarDef t) i
-    | IncludeTop [String] i
+    | IncludeTop [String]
     deriving Show
 
 data VarDef a = VarDef [String] Sexp [Maybe (Expr a)] 
@@ -62,15 +62,15 @@ class (ReturnTypeable t a) where
 mapReturnType :: ReturnTypeable t a => (a -> b) -> t a -> t b
 mapReturnType f rt = setReturnType (f $ getReturnType rt) rt
 
-getTopID :: Top a i -> i
-getTopID (FunTop (FunDef {}) id) = id
-getTopID (VarTop (VarDef {}) id) = id
-getTopID (IncludeTop _ id) = id
+-- getTopID :: Top a i -> i
+-- getTopID (FunTop (FunDef {}) id) = id
+-- getTopID (VarTop (VarDef {}) id) = id
+-- getTopID (IncludeTop _ id) = id
 
 setTopID :: j -> Top a i -> Top a j
 setTopID id (FunTop fd@(FunDef {}) _) = FunTop fd id
 setTopID id (VarTop vd@(VarDef {}) _) = VarTop vd id
-setTopID id (IncludeTop includes _) = IncludeTop includes id
+setTopID _ (IncludeTop includes) = IncludeTop includes
 
 getTheseReturnTypes :: forall t. ReturnTypeable t PossibleTypes => t PossibleTypes -> [Sexp]
 getTheseReturnTypes t =

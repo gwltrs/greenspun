@@ -3,22 +3,38 @@ module Transpile where
 import Type.Top
 import Type.Sexp
 import Utils
-import Data.List (intercalate)
+import Data.List (intercalate, nub)
 import Data.Maybe (fromMaybe)
 import Data.Bifunctor (second)
 import Data.Char (ord)
 
-transpileAll :: [Top a i] -> String
-transpileAll tops = undefined -- unlines $ transpileTop <$> tops
+organizeIncludes :: [Top a b] -> [Top a b]
+organizeIncludes tops = 
+    let 
+        includeStrings :: Top a b -> [String]
+        includeStrings (IncludeTop strs) = strs
+        includeStrings _ = []
+        isInclude :: Top a b -> Bool
+        isInclude (IncludeTop _) = True
+        isInclude _ = False
+        allIncludes :: [String]
+        allIncludes = nub $ includeStrings =<< tops
+    in
+        IncludeTop allIncludes : filter (not . isInclude) tops
 
-transpileType :: Sexp -> String
-transpileType (Atom "void") = "void"
-transpileType (Atom "bool") = "bool"
-transpileType (Atom "char") = "char"
-transpileType (Atom "i32") = "int"
-transpileType (Atom "f32") = "float"
-transpileType (Atom t) = t
-transpileType (List [Atom "*", inner]) = transpileType inner ++ "*"
+transpileTypedTop :: Top PossibleTypes Int -> String
+transpileTypedTop (FunTop funDef _) = undefined
+transpileTypedTop (VarTop varDef _) = undefined
+transpileTypedTop (IncludeTop strs) = undefined
+
+-- transpileType :: Sexp -> String
+-- transpileType (Atom "void") = "void"
+-- transpileType (Atom "bool") = "bool"
+-- transpileType (Atom "char") = "char"
+-- transpileType (Atom "i32") = "int"
+-- transpileType (Atom "f32") = "float"
+-- transpileType (Atom t) = t
+-- transpileType (List [Atom "*", inner]) = transpileType inner ++ "*"
 -- transpileType (List [Atom "->", inner]) = 
 
 {-
