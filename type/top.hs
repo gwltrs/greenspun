@@ -118,6 +118,9 @@ getExprType (CallExpr a _) = a
 getExprType (LitExpr lit) = getLitType lit
 getExprType (VarExpr type_ _) = type_
 
+indexTops :: [Top () ()] -> [Top () Int]
+indexTops = mapListWithIndex setTopID
+
 -- instance ReturnTypeable Lit a where
 --     getReturnType (BoolLit a _) = a
 --     getReturnType (IntLit a _) = a

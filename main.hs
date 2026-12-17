@@ -34,7 +34,9 @@ main = do
             case sequence (parseTop <$> sexps) of
                 CompileResult (Right (Just tops)) -> 
                     undefined
-                    -- writeFile "output.c" (transpileAll tops)
+                    -- let env 
+
+                    -- writeFile "output.c" (transpileTops tops)
                     -- putStrLn $ 
                 CompileResult (Left errs) -> putStrLn ("Errors: " ++ show errs)
                 CompileResult (Right Nothing) -> putStrLn "Failed to parse"

@@ -7,6 +7,87 @@ import Data.List (intercalate, nub)
 import Data.Maybe (fromMaybe)
 import Data.Bifunctor (second)
 import Data.Char (ord)
+import Data.Function (fix)
+
+transpile :: [Top PossibleTypes Int] -> String
+transpile tops = unlines $ transpileTop <$> organizeIncludes tops
+
+transpileTop :: Top PossibleTypes Int -> String
+transpileTop (FunTop funDef _) = undefined
+transpileTop (VarTop varDef _) = uncurry transpileVarDef (stripPointersInMultiVar varDef) ++ ";"
+transpileTop (IncludeTop strs) = unlines $ ("#include " ++) <$> strs
+
+transpileVarDef :: Int -> VarDef PossibleTypes -> String
+transpileVarDef numPtrs (VarDef names type_ values) = 
+    let 
+        names' :: [String]
+        names' = (replicate numPtrs '*' ++) . mangleVarName <$> names
+        type' :: String
+        type' = transpileType type_ 
+        values' :: [Maybe String]
+        values' = transpileExpr <<$>> values
+        pairs :: [(String, Maybe String)]
+        pairs = zip names' values'
+        mapPair (n, Just v) = n ++ " = " ++ v
+        mapPair (n, Nothing) = n
+    in
+        type' ++ " " ++ (intercalate ", " $ mapPair <$> pairs)
+
+stripPointersInMultiVar :: VarDef PossibleTypes -> (Int, VarDef PossibleTypes)
+stripPointersInMultiVar varDef@(VarDef names type_ values) = 
+    if length names == 1
+    then (0, varDef)
+    else
+        let
+            countPtrs :: (Int, Sexp) -> (Int, Sexp)
+            countPtrs (n, List [Atom "*", t]) = countPtrs (n + 1, t)
+            countPtrs (n, t) = (n, t)
+            numPtrs :: Int
+            typeWOPtrs :: Sexp
+            (numPtrs, typeWOPtrs) = countPtrs (0, type_)
+        in
+            (numPtrs, VarDef names typeWOPtrs values)
+
+transpileType :: Sexp -> String
+transpileType (Atom "i32") = "int"
+transpileType (Atom "f32") = "float"
+transpileType (Atom t) = t
+transpileType (List [Atom "*", inner]) = transpileType inner ++ "*"
+transpileType (List [Atom "->", inner]) = undefined
+
+transpileExpr :: Expr PossibleTypes -> String
+transpileExpr (CallExpr _ atoms) = undefined
+transpileExpr (LitExpr lit) = transpileLit lit
+transpileExpr (VarExpr type_ name) = undefined
+
+transpileLit :: Lit PossibleTypes -> String
+transpileLit (BoolLit _ b) = if b then "true" else "false"
+transpileLit (IntLit _ i) = show i
+transpileLit (StringLit _ s) = "\"" ++ s ++ "\""
+
+mangleVarName :: String -> String
+mangleVarName = (>>= mangleChar)
+
+mangleChar :: Char -> String
+mangleChar c =
+    if c == '_' then 
+        "__"
+    else if ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') || c == '_' then
+        [c]
+    else
+        "_" ++ (show $ ord c)
+
+-- data Lit a
+--     = BoolLit a Bool
+--     | IntLit a Int
+--     | StringLit a String
+--     deriving (Show, Eq, Functor)
+
+-- data Expr a
+--     = CallExpr a [Expr a]
+--     | LitExpr (Lit a)
+--     | VarExpr a String
+--     deriving (Show, Eq, Functor)
 
 organizeIncludes :: [Top a b] -> [Top a b]
 organizeIncludes tops = 
@@ -21,21 +102,6 @@ organizeIncludes tops =
         allIncludes = nub $ includeStrings =<< tops
     in
         IncludeTop allIncludes : filter (not . isInclude) tops
-
-transpileTypedTop :: Top PossibleTypes Int -> String
-transpileTypedTop (FunTop funDef _) = undefined
-transpileTypedTop (VarTop varDef _) = undefined
-transpileTypedTop (IncludeTop strs) = undefined
-
--- transpileType :: Sexp -> String
--- transpileType (Atom "void") = "void"
--- transpileType (Atom "bool") = "bool"
--- transpileType (Atom "char") = "char"
--- transpileType (Atom "i32") = "int"
--- transpileType (Atom "f32") = "float"
--- transpileType (Atom t) = t
--- transpileType (List [Atom "*", inner]) = transpileType inner ++ "*"
--- transpileType (List [Atom "->", inner]) = 
 
 {-
 
@@ -149,16 +215,8 @@ mangleFun s = "gsfun_" ++ mangleString s
 mangleVar :: String -> String
 mangleVar s = "gsvar_" ++ mangleString s
 
-mangleString :: String -> String
-mangleString = (>>= mangleChar)
 
-mangleChar :: Char -> String
-mangleChar c =
-    if c == '_' then 
-        "__"
-    else if ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') || c == '_' then
-        [c]
-    else
-        "_" ++ (show $ ord c)
+
+
 
 -}

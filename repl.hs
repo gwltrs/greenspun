@@ -2,9 +2,9 @@ module Repl where
 
 import Prelude hiding (read)
 import IO (fileNameSexps, greenFileSexps, findRelativeGreenFilePaths, findGreenFilePathByName)
-import System.IO (readFile)
+import System.IO (readFile, writeFile)
 import Type.Sexp (Sexp)
-import Type.Top (Top, PossibleTypes, setTopID)
+import Type.Top (Top, PossibleTypes, setTopID, indexTops)
 import Type.Parser.String (runParser)
 import Data.Maybe (fromJust)
 import Utils ((<<$>>), fromRight, mapListWithIndex)
@@ -13,7 +13,7 @@ import qualified Parsers.String as PS
 import Type.CompileResult (fromCompileSuccess, CompileResult(..), CompileError)
 import PrettyGHCI (prettifyGHCI)
 import TypeCheck (typeCheckTop, globalEnv)
-import Transpile (organizeIncludes)
+import Transpile (organizeIncludes, transpileTop, transpile)
 
 file :: String -> IO String
 file name = do
@@ -32,7 +32,7 @@ sexps name = do
             then pure sexps'
             else error ("Parsed sexps, but found text remaining: " ++ remainingText)
 
-tops :: String -> IO [Top () Int]
+tops :: String -> IO [Top () ()]
 tops name = do
     (sexps' :: [Sexp]) <- sexps name
     ((CompileResult res) :: CompileResult [Top () ()]) <- pure $ mapM parseTop sexps'
@@ -41,14 +41,20 @@ tops name = do
         Right (tops' :: Maybe [Top () ()]) -> 
             case tops' of
                 Nothing -> error "Failed to find tops to parse"
-                Just (tops'' :: [Top () ()]) -> pure $ mapListWithIndex setTopID tops''
+                Just (tops'' :: [Top () ()]) -> pure tops''
 
-typedTops :: String -> IO [Top PossibleTypes Int]
-typedTops name = do
-    (tops' :: [Top () Int]) <- tops name
+tops' :: String -> IO [Top PossibleTypes Int]
+tops' name = do
+    (tops' :: [Top () Int]) <- indexTops <$> tops name
     case globalEnv tops' of
         Left err -> error ("Failed to create global env: " ++ show err)
         Right env -> 
             case mapM (typeCheckTop env) tops' of
                 Left err' -> error ("Failed to type-check tops: " ++ show err')
                 Right tops'' -> pure tops''
+
+tops'' :: String -> IO ()
+tops'' name = do
+    (tops :: [Top PossibleTypes Int]) <- tops' name 
+    (str :: String) <- pure $ transpile tops
+    writeFile ("examples/" ++ name ++ ".c") str

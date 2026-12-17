@@ -71,7 +71,7 @@ envFromTops :: [Top () Int] -> Either (String, EnvEntry, EnvEntry) Env
 envFromTops tops = 
     let
         entries :: [(String, EnvEntry)]
-        entries = topToEntries =<< tops 
+        entries = topToEntries =<< tops
         -- mapFirst :: (String, EnvEntry, EnvEntry) -> (String, Sexp, Sexp)
         -- mapFirst (s, e1, e2) = (s, firstEntryType e1, firstEntryType e2)
     in

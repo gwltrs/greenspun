@@ -1,6 +1,12 @@
 (include "mylib.h" "math.h")
 
-(fun fizz-buzz (up-to i32)
+(var a (* i32) ())
+(var (b c) (* (* i32)) ())
+(var (d e f) i32 10)
+(var f! i32 3628800)
+(var (w x y z) i32 1 2 3 4)
+
+;(fun fizz-buzz (up-to i32)
     (fun %? (x i32 y i32) -> bool (return (== 0 (% x y))))
     (for (var i i32 1) (<= i up-to) (++ i)
         (if (&& (%? i 3) (%? i 5))
