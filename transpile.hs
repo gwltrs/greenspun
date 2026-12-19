@@ -13,8 +13,8 @@ transpile :: [Top PossibleTypes Int] -> String
 transpile tops = unlines $ transpileTop <$> organizeIncludes tops
 
 transpileTop :: Top PossibleTypes Int -> String
-transpileTop (FunTop funDef _) = undefined
-transpileTop (VarTop varDef _) = uncurry transpileVarDef (stripPointersInMultiVar varDef) ++ ";"
+transpileTop (FunTop funDef _) = transpileFunDef funDef
+transpileTop (VarTop varDef _) = (uncurry transpileVarDef) (stripPointersFromMultiVar varDef) ++ ";"
 transpileTop (IncludeTop strs) = unlines $ ("#include " ++) <$> strs
 
 transpileVarDef :: Int -> VarDef PossibleTypes -> String
@@ -33,8 +33,26 @@ transpileVarDef numPtrs (VarDef names type_ values) =
     in
         type' ++ " " ++ (intercalate ", " $ mapPair <$> pairs)
 
-stripPointersInMultiVar :: VarDef PossibleTypes -> (Int, VarDef PossibleTypes)
-stripPointersInMultiVar varDef@(VarDef names type_ values) = 
+transpileFunDef :: FunDef PossibleTypes -> String
+transpileFunDef funDef@(FunDef name params returnType body) = 
+    let 
+        transpileParam (pName, pType) = transpileType pType ++ " " ++ mangleVarName pName
+        paramsStr = intercalate ", " $ map transpileParam params
+        sigStr = transpileType returnType ++ " " ++ mangleFunName (getFunDefType funDef) name ++ "(" ++ paramsStr ++ ") "
+        bodyStr = unlines $ map (tabOver . transpileBody) body
+    in 
+        sigStr ++ "{\n" ++ bodyStr ++ "}"
+
+transpileBody :: Body PossibleTypes -> String
+transpileBody (FunBody _) = undefined
+transpileBody (RetBody _) = undefined
+transpileBody (VarBody varDef) = (uncurry transpileVarDef) (stripPointersFromMultiVar varDef) ++ ";"
+transpileBody (IfBody _) = undefined
+transpileBody (ForBody _) = undefined
+transpileBody (CallBody _) = undefined
+
+stripPointersFromMultiVar :: VarDef PossibleTypes -> (Int, VarDef PossibleTypes)
+stripPointersFromMultiVar varDef@(VarDef names type_ values) = 
     if length names == 1
     then (0, varDef)
     else
@@ -55,6 +73,28 @@ transpileType (Atom t) = t
 transpileType (List [Atom "*", inner]) = transpileType inner ++ "*"
 transpileType (List [Atom "->", inner]) = undefined
 
+-- mangleType :: Sexp -> String
+-- mangleType = undefined
+
+----------- Claude (untested)
+-----------
+-----------
+mangleType :: Sexp -> String
+mangleType (Atom name) = mangleNode name []
+mangleType (List (Atom name : args)) = mangleNode name args
+-- Head isn't an atom (or the list is empty): use the reserved empty name "0",
+-- then the arity and every element, so it still parses unambiguously.
+mangleType (List xs) = "0" ++ show (length xs) ++ "_" ++ concatMap mangleType xs
+
+-- <len(name')> name' <arity> "_" <mangled args...>
+mangleNode :: String -> [Sexp] -> String
+mangleNode name args =
+    let name' = mangleVarName name
+    in  show (length name') ++ name' ++ show (length args) ++ "_" ++ concatMap mangleType args
+-----------
+-----------
+----------- Claude (untested)
+
 transpileExpr :: Expr PossibleTypes -> String
 transpileExpr (CallExpr _ atoms) = undefined
 transpileExpr (LitExpr lit) = transpileLit lit
@@ -66,7 +106,14 @@ transpileLit (IntLit _ i) = show i
 transpileLit (StringLit _ s) = "\"" ++ s ++ "\""
 
 mangleVarName :: String -> String
-mangleVarName = (>>= mangleChar)
+mangleVarName = ("gs___" ++ ) . mangleID
+
+mangleFunName :: Sexp -> String -> String
+mangleFunName _ "main" = "main"
+mangleFunName funType name = "gs___" ++ mangleID name ++ "___" ++ mangleType funType
+
+mangleID :: String -> String
+mangleID = (>>= mangleChar)
 
 mangleChar :: Char -> String
 mangleChar c =
@@ -102,6 +149,9 @@ organizeIncludes tops =
         allIncludes = nub $ includeStrings =<< tops
     in
         IncludeTop allIncludes : filter (not . isInclude) tops
+
+tabOver :: String -> String
+tabOver = intercalate "\n" . map ('\t' :) . lines
 
 {-
 

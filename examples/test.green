@@ -1,4 +1,4 @@
-(include "mylib.h" "math.h")
+(include "math.h")
 
 (var a (* i32) ())
 (var (b c) (* (* i32)) ())
@@ -21,5 +21,12 @@
         else 
             (printf i))))
 
+(fun main () -> i32
+    (var im-a-var-in-a-function i32 0) 
+)
+
+(fun basic-function ()
+
+)
+
 (include "stdlib.h")
-(include "mylib.h")
